@@ -16,14 +16,30 @@ client = genai.Client()
 
 intents = discord.Intents.default()
 intents.message_content = True
-intents.members = True          # Required to find users by username
+intents.members = True
+moneyFile = "moneyFile.jsonl"
 
 bot = commands.Bot(command_prefix="!", intents=intents)
 
-# Simple tracking database (Resets if bot restarts)
-# Structure: { user_id: balance_amount }
-balances = {}
 
+
+# --ECONOMY-- WRITING AND READING MONEY AMOUNTS
+
+def writeMoney(data):
+    with open(moneyFile, 'w') as f:
+        json.dump(data, f, indent=4)
+    
+
+def readMoney():
+    try:
+        with open(moneyFile, 'r') as f:
+            return json.load(f)  
+    except (FileNotFoundError, json.JSONDecodeError):
+        # file not found or file empty will return that instead
+        return {}
+
+
+#--SAROM MECHANISM-- WRITING AND READING QnA QUESTIONS
 def saveQnA(filePath, question, answer):
     msgNum=1
     if os.path.exists(filePath):
@@ -50,68 +66,64 @@ def searchQnA(filePath, searchPhrase):
         print("Information was not found, generating new answer.") 
         return "0x0001NOTFOUND"
 
-def get_balance(user_id):
-    """Helper to fetch balance or initialize a new account with starting cash."""
-    if user_id not in balances:
-        balances[user_id] = 50000  # Free starting dollaridoos for testing
-    return balances[user_id]
 
 @bot.event
 async def on_ready():
     print(f'Bot is online as {bot.user.name}')
 
+
 @bot.command()
 async def transfer(ctx, amount: int, *, target_username: str):
-    """Transfer dollaridoos to another user via DM. Example: !transfer 2000 usernameBeta"""
-    
-    # 1. Enforce that this command only works in DMs
-    if not isinstance(ctx.channel, discord.DMChannel):
-        return await ctx.send(":x: Please use this command in my DMs to keep your transfers private!")
-
     sender = ctx.author
-
-    # 2. Validate the amount
+    senderID = str(sender.id)
+#validate amount
     if amount <= 0:
-        return await ctx.send(":x: You must transfer a positive amount of dollaridoos.")
+        return await ctx.send(":x: Transfer must be a positive amount of money.")
 
-    # 3. Check if sender has enough money
-    sender_balance = get_balance(sender.id)
-    if sender_balance < amount:
-        return await ctx.send(f":x: You don't have enough dollaridoos! Your balance: **{sender_balance}**")
+    bank = readMoney() #dump full list into this one variable
+    if senderID not in bank:
+        #make new account if this is user first time transferring
+        bank[senderID] = {"balance":1000}
 
-    # 4. Search for the target user by username
-    target_user = None
-    clean_target_name = target_username.lower().strip()
-
-    # Loop through all users the bot can see across its mutual servers
-    for user in bot.users:
-        if user.name.lower() == clean_target_name:
-            target_user = user
-            break
-
-    # 5. Handle user lookups and edge cases
-    if not target_user:
-        return await ctx.send(f":x: Could not find a user named **{target_username}**. Make sure they share a server with me!")
-
-    if target_user.id == sender.id:
-        return await ctx.send(":x: You cannot transfer dollaridoos to yourself!")
-
-    # 6. Process the transaction
-    balances[sender.id] -= amount
+#check if ya got money
+    senderBalance = bank[senderID]["balance"]
+    if senderBalance < amount:
+        return await ctx.send(":x: Transfer must be less than your entire account.")
     
-    # Initialize the receiver's balance if they don't have one yet, then add funds
-    get_balance(target_user.id) 
-    balances[target_user.id] += amount
+    #check if the target usr exists
+    targetUser = None
+    for user in bot.users:
+        if user.name.lower() == target_username:
+            targetUser=user
+    
+    if not targetUser:
+        return await ctx.send(f":x: Could not find a person named **{target_username}**. Make sure they are in the Antacean!")
+    
+    if targetUser.id == sender.id:
+        return await ctx.send(f":x: You cannot send money to yourself!")
+    
+    targetUserID = str(targetUser.id)
 
-    # 7. Confirm to the sender
-    await ctx.send(f":white_check_mark: You successfully sent **{amount}** dollaridoos to **{target_user.name}**!")
+    if targetUserID not in bank:
+        #make new account if this is user first time transferring
+        bank[targetUserID] = {"balance":1000}
 
-    # 8. Alert the receiver in their DMs
+    # Send the money
+    bank[targetUserID]["balance"] += amount
+    bank[senderID]["balance"] -= amount
+
+    #Put the data back into the file
+    writeMoney(bank)
+
+    #Confirmation
+    await ctx.send(f":white_check_mark: You successfully sent **{amount}** ARK to **{targetUser.name}**!")
+
+    # alert target user
     try:
-        await target_user.send(f":moneybag: **{sender.name}** has sent you **{amount}** dollaridoos!")
+        await targetUser.send(f":moneybag: **{sender.name}** has sent you **{amount}** ARK!")
     except discord.Forbidden:
-        # This handles situations where the target user has closed DMs
-        await ctx.send(f":warning: The transfer went through, but I couldn't send a DM to **{target_user.name}** because their privacy settings block my messages.")
+        await ctx.send(f":warning: The transfer went through, but I couldn't send a DM to **{targetUser.name}** because their privacy settings block my messages.")
+
 
 
 #INFO FILE FOR THE QUERY COMMANDS
@@ -178,6 +190,6 @@ async def query(ctx,* ,topic: str):
 async def balance(ctx):
     """Check your current balance."""
     bal = get_balance(ctx.author.id)
-    await ctx.send(f":dollar: You currently have **{bal}** dollaridoos.")
+    await ctx.send(f":dollar: You currently have **{bal}** ARK.")
 
 bot.run(DISCORD_TOKEN)
