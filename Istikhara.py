@@ -5,7 +5,7 @@ from google.genai import types
 from dotenv import load_dotenv
 import os
 import json
-
+import random
 load_dotenv()
 #Environment Variables
 DISCORD_TOKEN = os.getenv("DISCORD_TOKEN")
@@ -57,11 +57,12 @@ def saveQnA(filePath, question, answer):
         f.write(json.dumps(entry) + '\n')
 
 def searchQnA(filePath, searchPhrase):
+    phrase = searchPhrase.lower()
     with open(filePath, 'r') as f:
         for line in f:
             jsonLine = json.loads(line)
             lineNum = list(jsonLine)[0]
-            if searchPhrase in jsonLine[lineNum]["question"]:
+            if phrase in jsonLine[lineNum]["question"]:
                 return jsonLine[lineNum]["answer"] #Usecase will be somethin like: answr_I_want = searchQnA(blablabla,blablabla)   
         print("Information was not found, generating new answer.") 
         return "0x0001NOTFOUND"
@@ -147,6 +148,7 @@ async def query(ctx,* ,topic: str):
     #attempt the search
     searchAns = str(searchQnA(dumpFile,topic))
 
+
     if searchAns == "0x0001NOTFOUND":
         try:
             response = client.models.generate_content(
@@ -154,9 +156,11 @@ async def query(ctx,* ,topic: str):
                 contents=topic,
                 config=types.GenerateContentConfig(
                     system_instruction=(
-                        "You are an artificial intelligence. Use the following reference documentation "
+                        "Use the following reference documentation. "
                         "to accurately answer the user's question. If the answer cannot be found "
-                        f"in the documentation, politely say so. DO NOT HALLUCINATE INFORMATION. \n\n[DOCUMENTATION]\n{knowledgeBase}"
+                        "in the documentation, politely say so. "
+                        f"DO NOT HALLUCINATE INFORMATION. \n\n[DOCUMENTATION]\n{knowledgeBase}"
+                        "Second documentation: https://docs.google.com/document/d/1NRPHiiLyzFqwcKdWcrBXitAcq5tOTvJf10YAm94eoT8/export?format=txt"
                     )
                 )
             )
@@ -167,8 +171,10 @@ async def query(ctx,* ,topic: str):
                 if len(response) > 2000:
                     for i in range(0,len(response),2000):
                         await ctx.send(response[i:i+2000])
+                        print(f"Sent Response number {i}")
                 else:
                     await ctx.send(response)
+                    print("Sent Response!")
                     saveQnA(dumpFile,topic,response)
                     
             else:
