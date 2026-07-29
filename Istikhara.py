@@ -197,5 +197,17 @@ async def balance(ctx):
     """Check your current balance."""
     bal = get_balance(ctx.author.id)
     await ctx.send(f":dollar: You currently have **{bal}** ARK.")
+    
+    
+#Dump money data into chat
+@bot.command()
+async def allInfo(ctx)
+	if ctx.author.name not "codey6001":
+    	await ctx.send("Only the GM can use this command!")
+        return
+    else: 
+    	data = readMoney()
+    	ctx.send(data)
+    	
 
 bot.run(DISCORD_TOKEN)
